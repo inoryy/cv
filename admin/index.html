@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit CV</title>
+    <meta name="robots" content="noindex">
+
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+    <link rel="shortcut icon" href="../favicon.ico">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,700;1,400&display=swap">
+    <link rel="stylesheet" href="../assets/cv.css">
+    <link rel="stylesheet" href="admin.css">
+
+    <script>
+        // Repo-relative images ("img.jpg") must resolve against the site root,
+        // not against /admin/, or every preview 404s. It is also how the editor
+        // works out the address of the CV it belongs to.
+        window.CV_ASSET_BASE = '../';
+    </script>
+    <script defer src="../assets/cv-data.js"></script>
+    <script defer src="../assets/cv-config.js"></script>
+    <script defer src="../assets/cv-store.js"></script>
+    <script defer src="../assets/cv-repo.js"></script>
+    <script defer src="../assets/cv-github.js"></script>
+    <script defer src="../assets/cv-auth.js"></script>
+    <script defer src="../assets/cv-render.js"></script>
+    <script defer src="admin.js"></script>
+</head>
+<body>
+
+    <div id="status" role="status" aria-live="polite" hidden></div>
+
+    <nav class="toolbar" aria-label="Editor actions">
+        <a href="../" class="btn" data-leave>&larr; Back to CV</a>
+        <button type="button" class="btn" data-action="preview">Preview</button>
+        <button type="button" class="btn" data-action="save">Save Draft</button>
+        <button type="button" class="btn btn-primary" data-action="publish">Publish</button>
+    </nav>
+
+    <div class="container">
+
+        <div class="page-header">
+            <h1>Edit Your CV</h1>
+            <p>Drafts stay in this browser. Publishing puts them on your live CV.</p>
+        </div>
+
+        <!-- ===== Publishing / GitHub =====
+             Kept at the top because it answers the two questions that matter
+             before any editing: who am I, and where does Publish send this? -->
+        <section class="form-section" id="gh-panel" data-no-dirty>
+            <h2 class="section-title">Publishing</h2>
+
+            <p class="gh-line" id="gh-busy">Checking your sign-in…</p>
+
+            <!-- Signed out -->
+            <div id="gh-anon" hidden>
+                <p class="gh-line">You are editing a draft in this browser. To put it on your live CV,
+                   give the editor permission to save to your GitHub repository.</p>
+                <div class="action-group">
+                    <button type="button" class="btn btn-primary" data-action="show-token-form">Connect GitHub</button>
+                </div>
+            </div>
+
+            <!-- Signed out → access form -->
+            <div id="gh-form" hidden>
+                <h3 class="gh-heading">GitHub access required</h3>
+                <p class="gh-line">Create an access token that can reach <strong>only this
+                   repository</strong>, and nothing else in your account.</p>
+
+                <ol class="gh-steps">
+                    <li>
+                        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">
+                        Open the token page on GitHub</a> (Settings → Developer settings → Fine-grained tokens).
+                    </li>
+                    <li>Give it any name and an expiry date you are comfortable with.</li>
+                    <li>Under <em>Repository access</em>, choose <strong>Only select repositories</strong>
+                        and pick the repository holding this CV.</li>
+                    <li>Under <em>Permissions → Repository permissions</em>, set:
+                        <p class="gh-permission"><strong>Contents</strong> → <strong>Read and write</strong></p>
+                        That is the only permission needed. Leave everything else alone.</li>
+                    <li>Press <em>Generate token</em>, copy it, and paste it below.</li>
+                </ol>
+
+                <div class="form-group">
+                    <label for="gh-token">Paste the token here</label>
+                    <input type="password" id="gh-token" autocomplete="off" autocapitalize="off"
+                           autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+                </div>
+                <label class="gh-check">
+                    <input type="checkbox" id="gh-remember">
+                    Stay signed in on this device
+                </label>
+                <p class="form-note gh-storage">
+                    The token is kept in this browser only and is never added to your repository or
+                    sent anywhere except GitHub. Without the tick above it is forgotten when you close
+                    this tab; with it, it stays on this device until you press <em>Sign Out</em>. Only
+                    tick it on a computer that is yours alone.
+                </p>
+                <div class="action-group">
+                    <button type="button" class="btn btn-primary" data-action="connect">Continue</button>
+                    <button type="button" class="btn btn-quiet" data-action="cancel-signin">Cancel</button>
+                </div>
+            </div>
+
+            <!-- Signed in -->
+            <div id="gh-account" hidden>
+                <p class="gh-line" id="gh-identity"></p>
+                <p class="gh-line gh-target" id="gh-target"></p>
+                <div class="action-group">
+                    <button type="button" class="btn" data-action="reload">Load Published Version</button>
+                    <button type="button" class="btn btn-quiet" data-action="change-repo">Change Repository</button>
+                    <button type="button" class="btn btn-quiet" data-action="signout">Sign Out</button>
+                </div>
+            </div>
+
+            <!-- Signed in, but the repository behind this site is unclear -->
+            <div id="gh-choose" hidden>
+                <div class="form-group">
+                    <label for="gh-choice">Which repository holds this CV?</label>
+                    <select id="gh-choice"></select>
+                </div>
+                <div class="form-group">
+                    <label for="gh-manual">…or type it as <code>owner/repository</code></label>
+                    <input type="text" id="gh-manual" autocomplete="off" spellcheck="false" placeholder="your-handle/cv">
+                </div>
+                <div class="action-group">
+                    <button type="button" class="btn btn-primary" data-action="use-repo">Use This Repository</button>
+                    <button type="button" class="btn btn-quiet" data-action="cancel-choice" id="gh-choose-cancel" hidden>Cancel</button>
+                </div>
+                <p class="form-note">Only repositories you own are listed. Choosing one here decides
+                   where <em>Publish</em> writes; GitHub still decides whether it accepts the change.</p>
+            </div>
+
+            <div class="gh-note" id="gh-note" hidden></div>
+        </section>
+
+        <!-- ===== Personal information ===== -->
+        <section class="form-section">
+            <h2 class="section-title">Personal Information</h2>
+
+            <div class="form-pair">
+                <div class="form-group">
+                    <label for="f-name">Full Name</label>
+                    <input type="text" id="f-name" placeholder="Your Name">
+                </div>
+                <div class="form-group">
+                    <label for="f-tagline">Title / Role (tagline)</label>
+                    <input type="text" id="f-tagline" placeholder="Your Role / Title">
+                </div>
+            </div>
+
+            <div class="form-pair">
+                <div class="form-group">
+                    <label for="f-email">Email</label>
+                    <input type="email" id="f-email" placeholder="you@example.com">
+                </div>
+                <div class="form-group">
+                    <label for="f-phone">Phone</label>
+                    <input type="tel" id="f-phone" placeholder="+212 6 00 00 00 00">
+                </div>
+            </div>
+
+            <div class="form-pair">
+                <div class="form-group">
+                    <label for="f-location">Location (display text)</label>
+                    <input type="text" id="f-location" placeholder="Casablanca, Morocco">
+                </div>
+                <div class="form-group">
+                    <label for="f-locationUrl">Location URL (map link, optional)</label>
+                    <input type="url" id="f-locationUrl" placeholder="https://maps.google.com/?q=...">
+                </div>
+            </div>
+
+            <div class="form-pair form-pair-wide">
+                <div class="form-group">
+                    <label for="f-website">Website URL</label>
+                    <input type="url" id="f-website" placeholder="https://your-site.example">
+                </div>
+                <div class="form-group">
+                    <label for="f-websiteLabel">Website label</label>
+                    <input type="text" id="f-websiteLabel" placeholder="your-site.example">
+                </div>
+            </div>
+
+            <div class="form-pair form-pair-wide">
+                <div class="form-group">
+                    <label for="f-github">GitHub URL</label>
+                    <input type="url" id="f-github" placeholder="https://github.com/your-handle">
+                </div>
+                <div class="form-group">
+                    <label for="f-githubLabel">GitHub label</label>
+                    <input type="text" id="f-githubLabel" placeholder="your-handle">
+                </div>
+            </div>
+
+            <div class="form-pair form-pair-wide">
+                <div class="form-group">
+                    <label for="f-linkedin">LinkedIn URL <em>(optional)</em></label>
+                    <input type="url" id="f-linkedin" placeholder="https://linkedin.com/in/your-profile">
+                </div>
+                <div class="form-group">
+                    <label for="f-linkedinLabel">LinkedIn label</label>
+                    <input type="text" id="f-linkedinLabel" placeholder="LinkedIn">
+                </div>
+            </div>
+
+            <div class="form-pair form-pair-wide">
+                <div class="form-group">
+                    <label for="f-scholar">Google Scholar URL <em>(optional)</em></label>
+                    <input type="url" id="f-scholar" placeholder="https://scholar.google.com/citations?user=...">
+                </div>
+                <div class="form-group">
+                    <label for="f-scholarLabel">Scholar label</label>
+                    <input type="text" id="f-scholarLabel" placeholder="Google Scholar">
+                </div>
+            </div>
+
+            <div class="form-pair form-pair-wide">
+                <div class="form-group">
+                    <label for="f-orcid">ORCID URL <em>(optional)</em></label>
+                    <input type="url" id="f-orcid" placeholder="https://orcid.org/0000-0000-0000-0000">
+                </div>
+                <div class="form-group">
+                    <label for="f-orcidLabel">ORCID label</label>
+                    <input type="text" id="f-orcidLabel" placeholder="ORCID">
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Profile photo ===== -->
+        <section class="form-section">
+            <h2 class="section-title">Profile Photo</h2>
+            <div class="photo-upload">
+                <img id="photo-preview" class="photo-preview" alt="Profile photo preview" hidden>
+                <div class="photo-upload-controls">
+                    <label for="f-photo">Upload an image (kept in this browser)</label>
+                    <input type="file" id="f-photo" accept="image/*">
+                    <div class="form-group" style="margin-top:10px">
+                        <label for="f-photoUrl">…or use an image URL / repo path</label>
+                        <input type="url" id="f-photoUrl" placeholder="https://… — leave blank to use img.jpg">
+                    </div>
+                    <button type="button" class="btn btn-quiet" id="photo-remove-btn">Remove photo</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== Signature ===== -->
+        <section class="form-section">
+            <h2 class="section-title">Signature</h2>
+            <p class="form-note" style="margin-bottom:14px">Draw, upload, or link a signature. It sits at the bottom of the CV.</p>
+
+            <div class="sig-tabs" role="tablist" aria-label="Signature source">
+                <button type="button" class="sig-tab" role="tab" id="sig-tab-draw"   aria-selected="true"  aria-controls="sig-panel-draw"   data-tab="draw">Draw</button>
+                <button type="button" class="sig-tab" role="tab" id="sig-tab-upload" aria-selected="false" aria-controls="sig-panel-upload" data-tab="upload">Upload image</button>
+                <button type="button" class="sig-tab" role="tab" id="sig-tab-url"    aria-selected="false" aria-controls="sig-panel-url"    data-tab="url">Image URL</button>
+            </div>
+
+            <div class="sig-panel" id="sig-panel-draw" role="tabpanel" aria-labelledby="sig-tab-draw">
+                <p class="form-note">Sign with a mouse or finger, then choose <strong>Use this signature</strong>.</p>
+                <canvas id="sig-canvas" width="1000" height="220" aria-label="Signature drawing area"></canvas>
+                <div class="sig-canvas-actions">
+                    <button type="button" class="btn btn-primary" id="sig-use-btn">Use this signature</button>
+                    <button type="button" class="btn" id="sig-clear-btn">Clear</button>
+                    <span class="form-note">Hold Shift for a thinner line.</span>
+                </div>
+            </div>
+
+            <div class="sig-panel" id="sig-panel-upload" role="tabpanel" aria-labelledby="sig-tab-upload" hidden>
+                <p class="form-note">A PNG with a transparent background looks best.</p>
+                <input type="file" id="f-signature" accept="image/*">
+            </div>
+
+            <div class="sig-panel" id="sig-panel-url" role="tabpanel" aria-labelledby="sig-tab-url" hidden>
+                <div class="form-group">
+                    <label for="f-signatureUrl">Direct link to a publicly reachable image</label>
+                    <input type="url" id="f-signatureUrl" placeholder="https://… — leave blank to use signature.png">
+                </div>
+            </div>
+
+            <div id="sig-result" hidden style="margin-top:14px">
+                <label class="form-note" style="display:block;margin-bottom:4px">Preview</label>
+                <img id="sig-preview" class="signature-preview" alt="Signature preview">
+                <button type="button" class="btn btn-quiet" id="sig-remove-btn">Remove signature</button>
+            </div>
+        </section>
+
+        <!-- ===== Repeatable sections ===== -->
+        <section class="form-section">
+            <h2 class="section-title">Education</h2>
+            <div id="education-list"></div>
+            <button type="button" class="btn" data-add="education">+ Add Entry</button>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Employment</h2>
+            <div id="employment-list"></div>
+            <button type="button" class="btn" data-add="employment">+ Add Entry</button>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Skills</h2>
+            <div class="form-group">
+                <label for="f-skills-expert">Expert in</label>
+                <input type="text" id="f-skills-expert" placeholder="Python, JavaScript, …">
+            </div>
+            <div class="form-group">
+                <label for="f-skills-proficient">Proficient in</label>
+                <input type="text" id="f-skills-proficient" placeholder="C++, R, …">
+            </div>
+            <div class="form-group">
+                <label for="f-skills-experience">Experience in</label>
+                <input type="text" id="f-skills-experience" placeholder="Bash, MATLAB, …">
+            </div>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Open Source</h2>
+            <div class="form-group">
+                <label for="f-openSource">Content — HTML allowed (&lt;p&gt;, &lt;a&gt;, &lt;em&gt;)</label>
+                <textarea id="f-openSource" rows="5" placeholder="&lt;p&gt;Project Name &lt;em&gt;(maintainer)&lt;/em&gt;&lt;/p&gt;"></textarea>
+            </div>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Talks</h2>
+            <div id="talks-list"></div>
+            <button type="button" class="btn" data-add="talks">+ Add Entry</button>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Teaching</h2>
+            <div id="teaching-list"></div>
+            <button type="button" class="btn" data-add="teaching">+ Add Entry</button>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Competitions</h2>
+            <div id="competitions-list"></div>
+            <button type="button" class="btn" data-add="competitions">+ Add Entry</button>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Awards</h2>
+            <div id="awards-list"></div>
+            <button type="button" class="btn" data-add="awards">+ Add Entry</button>
+        </section>
+
+        <section class="form-section">
+            <h2 class="section-title">Relevant Coursework</h2>
+            <div class="form-group">
+                <label for="f-coursework-1">Coursework paragraph</label>
+                <textarea id="f-coursework-1" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="f-coursework-2">Online courses paragraph (HTML allowed)</label>
+                <textarea id="f-coursework-2" rows="3"></textarea>
+            </div>
+        </section>
+
+        <!-- ===== Publish ===== -->
+        <section class="form-section">
+            <h2 class="section-title">Publish</h2>
+            <p class="form-note" style="margin-bottom:12px">
+                <strong>Save Draft</strong> keeps your work in this browser — nobody else sees it.
+                <strong>Publish</strong> puts it on your live CV, where everybody does.
+            </p>
+            <div class="action-group">
+                <button type="button" class="btn" data-action="preview">Preview</button>
+                <button type="button" class="btn btn-primary" data-action="publish">Publish</button>
+            </div>
+
+            <p class="form-note" style="margin:22px 0 8px">Backups, or moving a draft between devices.</p>
+            <div class="action-group">
+                <button type="button" class="btn btn-quiet" id="exportBtn">Download a Copy</button>
+                <button type="button" class="btn btn-quiet" id="importBtn">Restore From a Copy…</button>
+                <input type="file" id="importInput" accept=".js,.json,application/json,text/javascript" hidden>
+            </div>
+        </section>
+
+        <div class="bottom-actions">
+            <button type="button" class="btn btn-danger" data-action="reset">Discard Draft</button>
+            <div class="action-group">
+                <a href="../" class="btn" data-leave>&larr; Back to CV</a>
+                <button type="button" class="btn" data-action="save">Save Draft</button>
+                <button type="button" class="btn btn-primary" data-action="publish">Publish</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ===== Preview =====
+         The public CV's own renderer and stylesheet, so this is the CV itself
+         rather than a second impression of it. -->
+    <div class="preview-overlay" id="preview" hidden role="dialog" aria-modal="true" aria-label="CV preview">
+        <div class="preview-bar no-print">
+            <span class="preview-title">Preview — not published yet</span>
+            <div class="action-group">
+                <button type="button" class="btn" data-action="preview-view" id="preview-view"
+                        aria-pressed="false">View as Card</button>
+                <button type="button" class="btn" data-action="close-preview">Close</button>
+                <button type="button" class="btn btn-primary" data-action="publish">Publish</button>
+            </div>
+        </div>
+        <div class="preview-scroll">
+            <div class="container">
+                <!-- The same two articles the public page has, so both are the
+                     real thing rather than an approximation of it. -->
+                <article id="preview-cv">
+                    <img id="cv-photo" class="profile-pic" alt="" hidden>
+                    <header class="header">
+                        <h1 id="cv-name"></h1>
+                        <p class="tagline" id="cv-tagline"></p>
+                    </header>
+                    <address class="contact-info" id="cv-contacts"></address>
+                    <main id="cv-main"></main>
+                    <footer class="footer">
+                        <div class="qr-code"></div>
+                        <img id="cv-signature" class="signature" alt="" hidden>
+                    </footer>
+                </article>
+
+                <article id="preview-card" hidden>
+                    <img id="card-photo" class="profile-pic" alt="" hidden>
+                    <header class="header">
+                        <h1 id="card-name"></h1>
+                        <p class="tagline" id="card-tagline"></p>
+                    </header>
+                    <nav class="linktree-links" id="card-links" aria-label="Contact links"></nav>
+                    <footer class="footer">
+                        <div class="qr-code"></div>
+                        <img id="card-signature" class="signature" alt="" hidden>
+                    </footer>
+                </article>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
